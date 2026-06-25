@@ -15,8 +15,8 @@ import {
   ViroThreeJSPanel,
   ViroVRSceneNavigator,
 } from '@reactvision/react-viro';
-import { StyleSheet } from 'react-native';
-import { Stack } from 'expo-router';
+import { BackHandler, StyleSheet } from 'react-native';
+import { Stack, router } from 'expo-router';
 
 // D.E.C.A. orb route. ViroVRSceneNavigator (panel mode) so PICO's compositor
 // shows passthrough behind the scene. Orb is a three.js artifact rendered
@@ -95,12 +95,28 @@ function OrbScene() {
 }
 
 export default function OrbRoute() {
+  // ponytail: PICO/Quest hardware back exits immersive XR scene back to the
+  // 2D tabs route. router.back() pops the expo-router stack; the
+  // ViroVRSceneNavigator unmounts and the parent shell takes over.
+  React.useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      router.back();
+      return true; // prevent default (app close)
+    });
+    return () => sub.remove();
+  }, []);
+
   return (
     <>
       <Stack.Screen options={{ headerShown: false }} />
       <ViroVRSceneNavigator
         style={StyleSheet.absoluteFill}
         initialScene={{ scene: OrbScene }}
+        passthroughEnabled
+        // ponytail: Viro's built-in exit input — the PICO/Quest controller menu
+        // button routes here through Viro's input layer (the RN BackHandler
+        // doesn't see it because PICO's shell consumes the hardware back).
+        onExitViro={() => router.back()}
       />
     </>
   );
