@@ -3,40 +3,98 @@
     "name": "decax9",
     "slug": "decax9",
     "version": "1.0.0",
-
     "scheme": "decax9",
-    "platforms": ["ios", "android"],
-    "web": {
-      "bundler": "metro",
-      "output": "static",
-      "favicon": "./assets/favicon.png"
-    },
-    "plugins": ["expo-router"],
+    "platforms": [
+      "ios",
+      "android"
+    ],
+    "plugins": [
+      "expo-router",
+      "expo-asset",
+      [
+        "expo-horizon-core",
+        {
+          "supportedDevices": "quest3|quest3s",
+          "disableVrHeadtracking": false,
+          "allowBackup": false
+        }
+      ],
+      [
+        "@reactvision/react-viro",
+        {
+          "android": {
+            "xRMode": [
+              "QUEST",
+              "PICO"
+            ]
+          }
+        }
+      ],
+      [
+        "@expo-pico/core",
+        {
+          "buildVariant": "pico",
+          "xrMode": "pico-os5",
+          "appType": "mr",
+          "targetProfile": "auto",
+          "targetDevices": [
+            "pico-4-ultra"
+          ],
+          "spatialMode": "immersive",
+          "defaultContainerMode": "immersive",
+          "handTracking": true,
+          "passthrough": true,
+          "sceneUnderstanding": false,
+          "highSamplingRateSensors": true,
+          "refreshRates": [
+            72,
+            90
+          ],
+          "ndkAbiFilters": true,
+          "openXrLoaderDeclaration": true,
+          "developerTools": true,
+          "enableEmulatorOptimizations": false,
+          "targetSdkVersion": 34
+        }
+      ],
+      "./plugins/with-wakeword.js"
+    ],
     "experiments": {
       "typedRoutes": true,
-
       "tsconfigPaths": true
     },
-
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-
     "userInterfaceStyle": "light",
-
+    "newArchEnabled": true,
     "splash": {
       "image": "./assets/splash.png",
       "resizeMode": "contain",
       "backgroundColor": "#ffffff"
     },
-    "assetBundlePatterns": ["**/*"],
+    "assetBundlePatterns": [
+      "**/*"
+    ],
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "DECA listens for the wake word \"Hey Deca\" to activate.",
+        "NSPhotoLibraryUsageDescription": "Allow $(PRODUCT_NAME) to access your photos",
+        "NSPhotoLibraryAddUsageDescription": "Allow $(PRODUCT_NAME) to save photos",
+        "NSCameraUsageDescription": "Allow $(PRODUCT_NAME) to use your camera"
+      },
+      "bundleIdentifier": "com.dvntproject2.decax9"
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#ffffff"
-      }
+      },
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.FOREGROUND_SERVICE"
+      ],
+      "package": "com.dvntproject2.decax9"
     }
   }
 }

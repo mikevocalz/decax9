@@ -1,22 +1,17 @@
 import { forwardRef } from 'react';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
-import { Pressable, StyleSheet } from 'react-native';
+import { Pressable } from '@/tw';
 
 export const HeaderButton = forwardRef<typeof Pressable, { onPress?: () => void }>(
   ({ onPress }, ref) => {
     return (
-      <Pressable onPress={onPress}>
+      <Pressable onPress={onPress} className="mr-[15px]">
         {({ pressed }) => (
           <FontAwesome
             name="info-circle"
             size={25}
             color="gray"
-            style={[
-              styles.headerRight,
-              {
-                opacity: pressed ? 0.5 : 1,
-              },
-            ]}
+            style={{ opacity: pressed ? 0.5 : 1 }}
           />
         )}
       </Pressable>
@@ -25,9 +20,3 @@ export const HeaderButton = forwardRef<typeof Pressable, { onPress?: () => void 
 );
 
 HeaderButton.displayName = 'HeaderButton';
-
-export const styles = StyleSheet.create({
-  headerRight: {
-    marginRight: 15,
-  },
-});

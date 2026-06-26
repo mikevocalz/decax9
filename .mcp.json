@@ -1,0 +1,19 @@
+{
+  "$schema": "https://claude.com/schemas/mcp.json",
+  "mcpServers": {
+    "expo-mcp": {
+      "command": "npx",
+      "args": [
+        "expo-mcp",
+        "--root",
+        "/Users/mikevocalz/decax9",
+        "--dev-server-url",
+        "http://localhost:8081"
+      ]
+    },
+    "agent-device": {
+      "command": "npx",
+      "args": ["agent-device", "mcp"]
+    }
+  }
+}

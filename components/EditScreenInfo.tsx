@@ -1,4 +1,4 @@
-import { Text, View } from 'react-native';
+import { Text, View } from '@/tw';
 
 interface EditScreenInfoProps {
   path: string;
@@ -11,20 +11,13 @@ export const EditScreenInfo: React.FC<EditScreenInfoProps> = ({ path }) => {
 
   return (
     <View>
-      <View className={styles.getStartedContainer}>
-        <Text className={styles.getStartedText}>{title}</Text>
-        <View className={`${styles.codeHighlightContainer} ${styles.homeScreenFilename}`}>
+      <View className="items-center mx-12">
+        <Text className="text-lg leading-6 text-center">{title}</Text>
+        <View className="rounded-md px-1 my-2">
           <Text>{path}</Text>
         </View>
-        <Text className={styles.getStartedText}>{description}</Text>
+        <Text className="text-lg leading-6 text-center">{description}</Text>
       </View>
     </View>
   );
-};
-
-const styles = {
-  codeHighlightContainer: `rounded-md px-1`,
-  getStartedContainer: `items-center mx-12`,
-  getStartedText: `text-lg leading-6 text-center`,
-  homeScreenFilename: `my-2`,
 };

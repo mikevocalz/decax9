@@ -1,13 +1,9 @@
-import { View } from 'react-native';
+import { View } from '@/tw';
 
 interface ContainerProps {
   children: React.ReactNode;
 }
 
 export const Container: React.FC<ContainerProps> = ({ children }) => {
-  return <View className={styles.container}>{children}</View>;
-};
-
-const styles = {
-  container: 'flex flex-1 p-safe bg-white',
+  return <View className="flex flex-1 p-safe bg-white">{children}</View>;
 };

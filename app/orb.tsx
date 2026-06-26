@@ -13,7 +13,7 @@ import {
   ViroQuad,
   ViroScene,
   ViroThreeJSPanel,
-  ViroVRSceneNavigator,
+  ViroXRSceneNavigator,
 } from '@reactvision/react-viro';
 import { BackHandler, StyleSheet } from 'react-native';
 import { Stack, router } from 'expo-router';
@@ -109,7 +109,7 @@ export default function OrbRoute() {
   return (
     <>
       <Stack.Screen options={{ headerShown: false }} />
-      <ViroVRSceneNavigator
+      <ViroXRSceneNavigator
         style={StyleSheet.absoluteFill}
         initialScene={{ scene: OrbScene }}
         passthroughEnabled
