@@ -11,6 +11,7 @@
     "plugins": [
       "expo-router",
       "expo-asset",
+      "@viro-external/orb-pass",
       "@viro-external/splat-pass",
       [
         "expo-horizon-core",
@@ -41,8 +42,10 @@
           "targetDevices": [
             "pico-4-ultra"
           ],
-          "spatialMode": "immersive",
-          "defaultContainerMode": "immersive",
+          "spatialMode": "windowed",
+          "defaultContainerMode": "window-container",
+          "defaultWidth": "1024dp",
+          "defaultHeight": "640dp",
           "handTracking": true,
           "passthrough": true,
           "sceneUnderstanding": false,
@@ -58,13 +61,22 @@
           "targetSdkVersion": 34
         }
       ],
-      "./plugins/with-wakeword.js"
+      "./plugins/with-wakeword.js",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 26
+          }
+        }
+      ],
+      "./plugins/withDaVoiceNativeAssets.js"
     ],
     "experiments": {
       "typedRoutes": true,
       "tsconfigPaths": true
     },
-    "orientation": "portrait",
+    "orientation": "landscape",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,

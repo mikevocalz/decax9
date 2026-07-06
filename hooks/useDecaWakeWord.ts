@@ -8,9 +8,14 @@ import {
 
 const CONFIG = {
   id: 'deca',
-  modelName: 'hey_deca.onnx',
-  threshold: 0.99,
-  bufferCnt: 4,
+  // ponytail: interim phrase is "Hey Look Deep" — the only real .dm on disk
+  // (the expo-davoice zip has LFS pointers, not models). Swap when the
+  // custom "Hey DECA" model arrives.
+  modelName: 'hey_lookdeep.dm',
+  // 0.999 needed a near-perfect close utterance to fire. 0.9 is responsive
+  // without false-triggering on ambient speech.
+  threshold: 0.9,
+  bufferCnt: 3,
 } as const;
 
 // ponytail: read from EXPO_PUBLIC_* so the key isn't hardcoded; required at runtime.
@@ -51,6 +56,7 @@ export function useDecaWakeWord(onWake: () => void) {
       await instance.createInstance(CONFIG.modelName, CONFIG.threshold, CONFIG.bufferCnt);
 
       listenerRef.current = instance.onKeywordDetectionEvent(() => {
+        console.log('[deca-wakeword] DETECTED');
         onWakeRef.current();
       });
 
@@ -61,11 +67,12 @@ export function useDecaWakeWord(onWake: () => void) {
       }
 
       await instance.startKeywordDetection(CONFIG.threshold);
-    })();
+      console.log(`[deca-wakeword] listening for "${CONFIG.modelName}"`);
+    })().catch((e) => console.error('[deca-wakeword] init failed:', e));
 
     const sub = AppState.addEventListener('change', (s) => {
       if (s === 'active' && startedRef.current) {
-        instanceRef.current?.startKeywordDetection(CONFIG.threshold);
+        instanceRef.current?.startKeywordDetection(CONFIG.threshold).catch(() => {});
       }
     });
 
@@ -73,7 +80,7 @@ export function useDecaWakeWord(onWake: () => void) {
       cancelled = true;
       sub.remove();
       listenerRef.current?.remove?.();
-      instanceRef.current?.stopKeywordDetection();
+      instanceRef.current?.stopKeywordDetection().catch(() => {});
     };
   }, []);
 }

@@ -23,3 +23,8 @@ android
 
 # Temporary files created by Metro to check the health of the file watcher
 .metro-health-check*
+# secrets + local symlinks (added 2026-07-06)
+.env.local
+.env.*.local
+.env*.local
+/virocore

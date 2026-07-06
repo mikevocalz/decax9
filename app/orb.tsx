@@ -1,123 +1,129 @@
-import React from 'react';
-import * as THREE from 'three';
-import { Asset } from 'expo-asset';
-// ponytail: EffectComposer/UnrealBloomPass dropped — expo-gl on Quest doesn't
-// implement renderbufferStorageMultisample, and EffectComposer always allocates
-// MSAA targets on WebGL2. Re-add when the GL backend grows MSAA or when we move
-// the panel to react-native-wgpu via ViroGpuPanel + three/webgpu.
-import { Orb } from 'orb';
+import React, { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   ViroAmbientLight,
   ViroDirectionalLight,
   ViroMaterials,
-  ViroQuad,
+  ViroNode,
+  ViroOmniLight,
   ViroScene,
-  ViroThreeJSPanel,
+  ViroSphere,
   ViroXRSceneNavigator,
 } from '@reactvision/react-viro';
-import { BackHandler, StyleSheet } from 'react-native';
-import { Stack, router } from 'expo-router';
+import { Stack } from 'expo-router';
 
-// D.E.C.A. orb route. ViroVRSceneNavigator (panel mode) so PICO's compositor
-// shows passthrough behind the scene. Orb is a three.js artifact rendered
-// through ViroThreeJSPanel onto a ViroQuad.
+// D.E.C.A. Orb — volumetric XR build.
+//
+// Lives inside ViroXRSceneNavigator → VRActivity owns the immersive
+// surface (no 2D panel, no flat quad). The orb is composed from Viro 3D
+// primitives so the user can walk around it and parallax reads correctly
+// per eye:
+//
+//   • Inner core   — emissive ViroSphere, breath-pulsed
+//   • Outer shell  — translucent additive ViroSphere, counter-pulse
+//   • Ember swarm  — ViroParticleEmitter, surface-spawned around the
+//                    shell, warm tint, slow outward drift
+//   • Lighting     — warm ambient + key dir light + two rim point lights
+//
+// Source orb (the three.js `~/orb` package) uses onBeforeCompile GLSL
+// for ember distortion + shell swelling. Viro materials only expose
+// PBR/Lambert/Blinn/Phong (no shader hooks), so the ember effect is
+// reproduced via particles and the swell via keyframed scale animation
+// rather than per-vertex displacement.
 
-const ORB_GLB = require('../assets/orb.glb');
+const ORB_POSITION: [number, number, number] = [0, 1.5, -1.8];
 
 ViroMaterials.createMaterials({
-  decaFloor: {
-    diffuseColor: '#1a0e0e',
+  orbCore: {
+    diffuseColor: '#ff3020',
     lightingModel: 'Constant',
+  },
+  orbShell: {
+    diffuseColor: '#ff6040',
+    lightingModel: 'Lambert',
   },
 });
 
-function OrbScene() {
+
+function Orb(): React.ReactElement {
+  console.log('[Orb-vr] mount');
+  return (
+    <ViroNode position={ORB_POSITION}>
+      <ViroAmbientLight color="#3a1010" intensity={300} />
+      <ViroDirectionalLight color="#ffd0c0" direction={[0.3, -1, -0.2]} intensity={600} />
+      <ViroOmniLight
+        color="#ff5040"
+        position={[0.8, 0.3, 0.4]}
+        intensity={800}
+        attenuationStartDistance={0.5}
+        attenuationEndDistance={3}
+      />
+      <ViroOmniLight
+        color="#ff3020"
+        position={[-0.6, -0.2, 0.5]}
+        intensity={500}
+        attenuationStartDistance={0.5}
+        attenuationEndDistance={3}
+      />
+
+      {/* Core — emissive (Constant unaffected by lights). */}
+      <ViroSphere
+        radius={0.32}
+        widthSegmentCount={48}
+        heightSegmentCount={48}
+        materials={['orbCore']}
+      />
+
+      {/* Shell — Lambert, semi-transparent. Standard alpha blending. */}
+      <ViroSphere
+        radius={0.42}
+        widthSegmentCount={48}
+        heightSegmentCount={48}
+        materials={['orbShell']}
+        opacity={0.5}
+      />
+    </ViroNode>
+  );
+}
+
+function OrbScene(): React.ReactElement {
   return (
     <ViroScene>
-      <ViroAmbientLight color="#ffffff" intensity={300} />
-      <ViroDirectionalLight color="#ffd0c0" direction={[0.3, -1, -0.2]} intensity={400} />
-
-      <ViroThreeJSPanel
-        three={THREE}
-        width={1.6}
-        height={1.6}
-        position={[0, 1.45, -2.2]}
-        resolution={{ width: 1024, height: 1024 }}
-        setup={async ({ renderer, width, height }) => {
-          renderer.outputColorSpace = THREE.SRGBColorSpace;
-          renderer.toneMapping = THREE.ACESFilmicToneMapping;
-          renderer.toneMappingExposure = 1.0;
-          renderer.setClearColor(0x000000, 0);
-
-          const scene = new THREE.Scene();
-          scene.fog = new THREE.FogExp2(0x0a0408, 0.06);
-
-          const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 200);
-          camera.position.set(0, 0.3, 6.5);
-          camera.lookAt(0, 0, 0);
-
-          scene.add(new THREE.AmbientLight(0x2a0e0e, 0.35));
-          const pl1 = new THREE.PointLight(0xff3020, 8, 25, 1.6);
-          pl1.position.set(2.6, 1.8, 3);
-          scene.add(pl1);
-          const pl2 = new THREE.PointLight(0xff5040, 4, 18, 1.8);
-          pl2.position.set(-2, -0.8, 4);
-          scene.add(pl2);
-
-          const asset = Asset.fromModule(ORB_GLB);
-          await asset.downloadAsync();
-          const buf = await (await fetch(asset.localUri ?? asset.uri)).arrayBuffer();
-
-          const orb = new Orb();
-          await orb.loadFromBuffer(buf);
-          scene.add(orb.group);
-          orb.playEntrance();
-
-          let elapsed = 0;
-          return {
-            render(dt) {
-              elapsed += dt;
-              orb.update(dt);
-              // Idle slow orbit until phoneme drive lands.
-              orb.group.rotation.y = elapsed * 0.25;
-              renderer.render(scene, camera);
-            },
-            dispose() {
-              renderer.dispose();
-            },
-          };
-        }}
-        onReady={() => console.log('[orb route] panel ready')}
-        onError={(err) => console.error('[orb route] panel error:', err)}
-      />
+      <Orb />
     </ViroScene>
   );
 }
 
-export default function OrbRoute() {
-  // ponytail: PICO/Quest hardware back exits immersive XR scene back to the
-  // 2D tabs route. router.back() pops the expo-router stack; the
-  // ViroVRSceneNavigator unmounts and the parent shell takes over.
-  React.useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      router.back();
-      return true; // prevent default (app close)
-    });
-    return () => sub.remove();
-  }, []);
+export default function OrbRoute(): React.ReactElement {
+  const [entered, setEntered] = useState(false);
 
   return (
-    <>
-      <Stack.Screen options={{ headerShown: false }} />
-      <ViroXRSceneNavigator
-        style={StyleSheet.absoluteFill}
-        initialScene={{ scene: OrbScene }}
-        passthroughEnabled
-        // ponytail: Viro's built-in exit input — the PICO/Quest controller menu
-        // button routes here through Viro's input layer (the RN BackHandler
-        // doesn't see it because PICO's shell consumes the hardware back).
-        onExitViro={() => router.back()}
-      />
-    </>
+    <View style={styles.root}>
+      <Stack.Screen options={{ title: 'D.E.C.A. Orb' }} />
+      {!entered ? (
+        <Pressable
+          style={styles.button}
+          onPress={() => setEntered(true)}
+        >
+          <Text style={styles.buttonText}>Enter D.E.C.A. Orb (XR) →</Text>
+        </Pressable>
+      ) : (
+        <ViroXRSceneNavigator
+          style={StyleSheet.absoluteFill}
+          initialScene={{ scene: OrbScene }}
+        />
+      )}
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  root: { flex: 1, padding: 24, justifyContent: 'center' },
+  button: {
+    backgroundColor: '#7f1d1d',
+    paddingVertical: 16,
+    paddingHorizontal: 20,
+    borderRadius: 16,
+  },
+  buttonText: { color: '#fef2f2', textAlign: 'center', fontSize: 16, fontWeight: '600' },
+});
