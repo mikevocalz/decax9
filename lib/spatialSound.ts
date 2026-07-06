@@ -16,6 +16,8 @@ export interface SpatialHandle {
   updateListener: (pos: Vec3, forward: Vec3, up: Vec3) => void;
   /** Move the source (e.g. the orb was re-pinned). */
   setSource: (pos: Vec3) => void;
+  /** Duck the volume (0..1 multiplier) — e.g. while the user speaks/asks. */
+  duck: (mul: number) => void;
   stop: () => void;
 }
 
@@ -46,6 +48,10 @@ export function playSpatial(
   let closed = false;
   let startClock: number | null = null;
   let fadeTimer: ReturnType<typeof setTimeout> | null = null;
+  // Environmental gain (base × distance × fade) and a separate duck multiplier
+  // so ducking works even if the head pose stops updating.
+  let envGain = volume;
+  let duckMul = 1;
 
   const close = () => {
     if (closed) return;
@@ -94,9 +100,14 @@ export function playSpatial(
       const ry = forward[2] * up[0] - forward[0] * up[2];
       const rz = forward[0] * up[1] - forward[1] * up[0];
       pan.pan.value = Math.max(-1, Math.min(1, (dx * rx + dy * ry + dz * rz) / dist));
-      gain.gain.value = baseVol * Math.min(1, 2 / Math.max(dist, 2)) * fadeMul();
+      envGain = baseVol * Math.min(1, 2 / Math.max(dist, 2)) * fadeMul();
+      gain.gain.value = envGain * duckMul;
     },
     setSource: (pos) => { src[0] = pos[0]; src[1] = pos[1]; src[2] = pos[2]; },
+    duck: (mul) => {
+      duckMul = Math.max(0, Math.min(1, mul));
+      if (!closed) gain.gain.value = envGain * duckMul;
+    },
     stop: () => {
       baseVol = 0;
       close();

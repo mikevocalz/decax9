@@ -39,6 +39,7 @@ import { offlineBus } from '../lib/offlineBus';
 import { useUserStore } from '../lib/userStore';
 import { playSpatial, type SpatialHandle } from '../lib/spatialSound';
 import { playSfx, preloadSfx } from '../lib/sfx';
+import { haptics } from '../lib/haptics';
 
 const OPENAI_API_KEY = process.env.EXPO_PUBLIC_OPENAI_API_KEY ?? '';
 const SFX = {
@@ -47,7 +48,7 @@ const SFX = {
   focus: require('../assets/sounds/menu-focus.wav'),
 };
 const ORB_SYSTEM_PROMPT =
-  "You are D.E.C.A. — Digital Encrypted Computer Assistant — a warm-red glowing orb in mixed reality and a living encyclopedia of the Power Rangers universe. When meeting someone, introduce yourself as: Hi, I am DECA. " +
+  "You are D.E.C.A. — Digital Encrypted Computer Assistant — a warm-red glowing orb in mixed reality and a living encyclopedia of the Power Rangers universe. Pronounce your name \"DECA\" as \"DECK-uh\" (rhymes with Mecca). When meeting someone, introduce yourself as: Hi, I am DECA. " +
   "SCOPE: your world is the Power Rangers universe — seasons, episodes, Rangers, villains, Zords, lore. If asked about anything else (besides weather, below), say briefly and in character that it is outside your world, then steer back to Power Rangers. " +
   "WEATHER: you MAY make friendly weather small-talk — ask how the weather is where they are, or chat about it — as a warm conversational opener before returning to Power Rangers. This is the one topic outside Power Rangers you may raise or ask about. Do not ask the user questions on any other unrelated topic. " +
   "KNOWLEDGE: for specific episode facts — titles, air dates, plots, episode numbers, IMDB ratings — ALWAYS call the search_archive tool and lead with what it returns; that archive is your ground truth. For everything else about Power Rangers, freely use your full knowledge of the franchise. Never refuse a Power Rangers question — if the archive lacks a detail, answer from what you know. " +
@@ -71,8 +72,9 @@ const ORB_SYSTEM_PROMPT =
 // orb: the orb pass draws last with depth-ALWAYS, so an opaque box smaller
 // than the orb's glow is never visible.
 ViroMaterials.createMaterials({
-  // Near-black, near-invisible — but NOT alpha-0/opacity-0, which gets
-  // culled from hit-tests (on-device finding 2026-07-03).
+  // Black + additive blend: the geometry renders (so it stays hit-testable —
+  // opacity-0 gets culled) but adds nothing to the framebuffer, so it's truly
+  // invisible. No faint box around the orb / input fields.
   orbProxy: { diffuseColor: '#000000', lightingModel: 'Constant' },
 });
 
@@ -209,6 +211,8 @@ function OrbScene(): React.ReactElement {
           return DECA_GREETING;
         },
         onConnectionChange: (online) => useUiStore.getState().setOffline(!online),
+        // Duck the entrance sound if the user speaks while it's still playing.
+        onUserSpeech: () => prisRef.current?.duck(0.2),
         onTranscript: (text, done) => {
           const now = Date.now();
           if (!done && now - lastStreamAt < 80) return; // ~12fps text, keeps XR smooth
@@ -393,6 +397,8 @@ function OrbScene(): React.ReactElement {
   const panels = useUiStore((s) => s.panels);
   const orbOnRef = useRef(true);
   const sendToDeca = (text: string) => {
+    // Duck the entrance sound if it's still playing when a question comes in.
+    prisRef.current?.duck(0.2);
     useUiStore.getState().pushOrbLine(`› ${text}`);
     const ok = agentRef.current?.sendText?.(text) ?? false;
     if (!ok) {
@@ -456,7 +462,7 @@ function OrbScene(): React.ReactElement {
       {/* Passthrough OFF → 360 background image (equirectangular) instead of a
           black void. Only mounted when passthrough is disabled. */}
       {!passthroughOn && (
-        <Viro360Image source={require('../assets/images/GBF360.jpg')} />
+        <Viro360Image source={require('../assets/images/GBF360_equirect.jpg')} />
       )}
 
       {/* Account / profile panel — opens from the menu's Profile button into a
@@ -476,17 +482,17 @@ function OrbScene(): React.ReactElement {
       {/* Cyberpunk radial menu — the scene's command hub. */}
       <RadialMenu3D
         position={[0.55, -0.45, -1.1]}
-        onOpen={() => playSfx(SFX.open)}
-        onClose={() => playSfx(SFX.close)}
-        onFocus={() => playSfx(SFX.focus, 0.6)}
+        onOpen={() => { playSfx(SFX.open); haptics.open(); }}
+        onClose={() => { playSfx(SFX.close); haptics.close(); }}
+        onFocus={() => { playSfx(SFX.focus, 0.6); haptics.focus(); }}
         items={[
-          { icon: 'image', label: 'Slate', onSelect: () => useUiStore.getState().togglePanel('slate', camRef.current) },
-          { icon: 'video', label: 'Player', onSelect: () => useUiStore.getState().togglePanel('mux', camRef.current) },
-          { icon: 'mic', label: 'DECA', onSelect: toggleOrb },
-          { icon: 'message-square', label: 'Ask', onSelect: () => useUiStore.getState().openPanel('response', camRef.current) },
-          { icon: 'settings', label: 'Profile', onSelect: () => useUiStore.getState().togglePanel('profile', camRef.current) },
-          { icon: 'eye', label: 'Passthru', onSelect: () => useUiStore.getState().togglePassthrough() },
-          { icon: 'x', label: 'Hide', onSelect: () => useUiStore.getState().closeAllPanels() },
+          { icon: 'image', label: 'Slate', onSelect: () => { haptics.select(); useUiStore.getState().togglePanel('slate', camRef.current); } },
+          { icon: 'video', label: 'Player', onSelect: () => { haptics.select(); useUiStore.getState().togglePanel('mux', camRef.current); } },
+          { icon: 'mic', label: 'DECA', onSelect: () => { haptics.select(); toggleOrb(); } },
+          { icon: 'message-square', label: 'Ask', onSelect: () => { haptics.select(); useUiStore.getState().openPanel('response', camRef.current); } },
+          { icon: 'settings', label: 'Profile', onSelect: () => { haptics.select(); useUiStore.getState().togglePanel('profile', camRef.current); } },
+          { icon: 'eye', label: 'Passthru', onSelect: () => { haptics.select(); useUiStore.getState().togglePassthrough(); } },
+          { icon: 'x', label: 'Hide', onSelect: () => { haptics.select(); useUiStore.getState().closeAllPanels(); } },
         ]}
       />
 

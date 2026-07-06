@@ -70,7 +70,8 @@
           }
         }
       ],
-      "./plugins/withDaVoiceNativeAssets.js"
+      "./plugins/withDaVoiceNativeAssets.js",
+      "@fishjam-cloud/react-native-client"
     ],
     "experiments": {
       "typedRoutes": true,

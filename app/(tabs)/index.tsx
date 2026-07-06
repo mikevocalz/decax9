@@ -61,17 +61,17 @@ export default function Home() {
             </Pressable>
           </Link>
 
-          {/* Connect PICO account — logo full-height on the left, text right. */}
+          {/* Connect PICO account — logo left (fixed 36px, fits inside the 64px
+              button with padding), text right. */}
           <Pressable
             onPress={connect}
             disabled={connecting}
-            className="mt-4 h-16 w-full max-w-[600px] flex-row items-center rounded-2xl bg-white pl-3 pr-4 active:opacity-80"
+            className="mt-4 h-16 w-full max-w-[600px] flex-row items-center rounded-2xl bg-white pl-4 pr-4 active:opacity-80"
           >
-            {/* Full-height logo (button height is fixed, so it can't stretch it). */}
             <Image
               source={require('@/assets/images/PICO_Logo.png')}
               resizeMode="contain"
-              style={{ height: '100%', width: 72 }}
+              style={{ height: 36, width: 84 }}
             />
             <Text className="flex-1 text-center text-base font-semibold text-neutral-900">
               {connecting ? 'Connecting…' : 'Connect PICO Account'}

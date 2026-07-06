@@ -95,7 +95,9 @@ interface UiStore {
 const closed = (): PanelState => ({ open: false, position: [0, 0, -1.7], rotation: [0, 0, 0], slotIndex: -1 });
 
 export const useUiStore = create<UiStore>((set, get) => ({
-  passthrough: true,
+  // Default OFF so the scene inits with the 360 background image, not the
+  // real-world passthrough. User can enable passthrough from the menu.
+  passthrough: false,
   togglePassthrough: () => set((s) => ({ passthrough: !s.passthrough })),
 
   panels: { slate: closed(), mux: closed(), response: closed(), profile: closed() },

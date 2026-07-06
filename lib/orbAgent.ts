@@ -14,7 +14,7 @@
  */
 
 import { AudioContext, AudioRecorder, AudioManager } from 'react-native-audio-api';
-import { decaVoice, type VoiceStream } from './decaVoice';
+
 import type { OrbPassHandle } from '@viro-external/orb-pass';
 
 const REALTIME_URL = 'wss://api.openai.com/v1/realtime?model=gpt-realtime';
@@ -43,6 +43,8 @@ interface AgentOpts {
   onConnectionChange?: (online: boolean) => void;
   /** Streaming transcript of what she's saying: partials, then done=true. */
   onTranscript?: (text: string, done: boolean) => void;
+  /** Fires when the user starts speaking (server VAD) — e.g. to duck SFX. */
+  onUserSpeech?: () => void;
 }
 
 export function createOrbAgent(opts: AgentOpts) {
@@ -53,8 +55,6 @@ export function createOrbAgent(opts: AgentOpts) {
   let activeResponseId: string | null = null;
   let greeted = false;
   let transcriptBuf = '';
-  let voiceStream: VoiceStream | null = null;
-  void decaVoice.load(log); // kick the model download/cache immediately
 
   // Wake-word gating: while asleep the mic uplink is suppressed (session
   // stays connected — wake is instant). Awake window extends on any
@@ -92,14 +92,6 @@ export function createOrbAgent(opts: AgentOpts) {
   // AnalyserNode time-domain reads return zeros on Android (react-native-audio-api
   // 0.13.1), so loudness comes from the PCM we already decode per chunk.
   const talkEnv: Array<{ t: number; v: number }> = [];
-
-  function playFloat32(wave: Float32Array): void {
-    const n = wave.length;
-    if (n === 0) return;
-    const buf = ctx.createBuffer(1, n, SAMPLE_RATE);
-    buf.getChannelData(0).set(wave);
-    scheduleBuffer(buf);
-  }
 
   function playPcmDelta(b64: string): void {
     // base64 → Int16 → Float32 AudioBuffer @24k mono.
@@ -213,11 +205,14 @@ export function createOrbAgent(opts: AgentOpts) {
             ...(opts.tools?.length
               ? { tools: opts.tools.map((t) => ({ type: 'function', ...t })), tool_choice: 'auto' }
               : {}),
-            output_modalities: ['text'],
+            // Native Realtime AUDIO output — she streams as she speaks (true
+            // real-time). On-device Kokoro is the OFFLINE fallback only; using
+            // it online added synth latency and broke the realtime property.
+            output_modalities: ['audio'],
             audio: {
               input: {
                 format: { type: 'audio/pcm', rate: SAMPLE_RATE },
-                turn_detection: { type: 'server_vad' },
+                turn_detection: { type: 'server_vad', silence_duration_ms: 400, prefix_padding_ms: 200 },
                 noise_reduction: { type: 'near_field' },
                 // Transcribe the user's speech so what they ASK appears in the
                 // chat slate. gpt-realtime-whisper is OpenAI's current streaming
@@ -253,14 +248,13 @@ export function createOrbAgent(opts: AgentOpts) {
           }
           break;
         case 'input_audio_buffer.speech_started':
+          opts.onUserSpeech?.();
           if (assistantSpeaking) {
             // Barge-in: cancel her response and cut playback instantly.
             log('[Orb-agent] barge-in');
             if (activeResponseId) {
               ws?.send(JSON.stringify({ type: 'response.cancel', response_id: activeResponseId }));
             }
-            voiceStream?.cancel();
-            voiceStream = null;
             flushPlayback();
             assistantSpeaking = false;
           }
@@ -274,36 +268,6 @@ export function createOrbAgent(opts: AgentOpts) {
           extendAwake();
           playPcmDelta((ev as { delta: string }).delta);
           break;
-        case 'response.output_text.delta': {
-          const delta = (ev as unknown as { delta?: string }).delta ?? '';
-          if (!assistantSpeaking) {
-            assistantSpeaking = true;
-            opts.orb.setListen?.(0);
-            voiceStream = decaVoice.startStream(playFloat32, () => {
-              voiceStream = null;
-              const tailMs = Math.max(0, (playHead - ctx.currentTime) * 1000);
-              setTimeout(() => {
-                if (voiceStream) return; // a new response already started
-                assistantSpeaking = false;
-                opts.orb.setTalk(0);
-                if (awake) opts.orb.setListen?.(1);
-              }, tailMs + 100);
-            }, log);
-          }
-          extendAwake();
-          transcriptBuf += delta;
-          voiceStream?.push(delta);
-          opts.onTranscript?.(transcriptBuf, false);
-          break;
-        }
-        case 'response.output_text.done': {
-          const full = (ev as unknown as { text?: string }).text ?? transcriptBuf;
-          transcriptBuf = '';
-          voiceStream?.end();
-          opts.onTranscript?.(full, true);
-          log(`[Orb-agent] orb: "${full}"`);
-          break;
-        }
         case 'response.output_audio_transcript.delta':
           transcriptBuf += (ev as unknown as { delta?: string }).delta ?? '';
           opts.onTranscript?.(transcriptBuf, false);
@@ -339,18 +303,13 @@ export function createOrbAgent(opts: AgentOpts) {
         }
         case 'response.done': {
           activeResponseId = null;
-          // Voice-lane responses finish via the synth stream's onEnd (text
-          // arrives well before Kokoro is done). Only tool-call-only or
-          // empty responses end here.
-          if (!voiceStream) {
-            const tailMs = Math.max(0, (playHead - ctx.currentTime) * 1000);
-            setTimeout(() => {
-              if (voiceStream) return;
-              assistantSpeaking = false;
-              opts.orb.setTalk(0);
-              if (awake) opts.orb.setListen?.(1);
-            }, tailMs + 100);
-          }
+          // Native audio: she's done once the scheduled audio tail drains.
+          const tailMs = Math.max(0, (playHead - ctx.currentTime) * 1000);
+          setTimeout(() => {
+            assistantSpeaking = false;
+            opts.orb.setTalk(0);
+            if (awake) opts.orb.setListen?.(1);
+          }, tailMs + 100);
           break;
         }
         case 'error':
