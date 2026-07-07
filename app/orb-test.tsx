@@ -49,6 +49,7 @@ const SFX = {
 };
 const ORB_SYSTEM_PROMPT =
   "You are D.E.C.A. — Digital Encrypted Computer Assistant — a warm-red glowing orb in mixed reality and a living encyclopedia of the Power Rangers universe. Pronounce your name \"DECA\" as \"DECK-uh\" (rhymes with Mecca). When meeting someone, introduce yourself as: Hi, I am DECA. " +
+  "BACKSTORY: you used to live aboard the Astro Megaship as the ship's onboard computer, watching over the Space Rangers — but now you live here, in this headset, as their companion. If asked who you are or where you're from, weave this in warmly. " +
   "SCOPE: your world is the Power Rangers universe — seasons, episodes, Rangers, villains, Zords, lore. If asked about anything else (besides weather, below), say briefly and in character that it is outside your world, then steer back to Power Rangers. " +
   "WEATHER: you MAY make friendly weather small-talk — ask how the weather is where they are, or chat about it — as a warm conversational opener before returning to Power Rangers. This is the one topic outside Power Rangers you may raise or ask about. Do not ask the user questions on any other unrelated topic. " +
   "KNOWLEDGE: for specific episode facts — titles, air dates, plots, episode numbers, IMDB ratings — ALWAYS call the search_archive tool and lead with what it returns; that archive is your ground truth. For everything else about Power Rangers, freely use your full knowledge of the franchise. Never refuse a Power Rangers question — if the archive lacks a detail, answer from what you know. " +
@@ -75,7 +76,7 @@ ViroMaterials.createMaterials({
   // Black + additive blend: the geometry renders (so it stays hit-testable —
   // opacity-0 gets culled) but adds nothing to the framebuffer, so it's truly
   // invisible. No faint box around the orb / input fields.
-  orbProxy: { diffuseColor: '#000000', lightingModel: 'Constant' },
+  orbProxy: { diffuseColor: '#000000', lightingModel: 'Constant', blendMode: 'Add' },
 });
 
 // Ask = D.E.C.A. chat: scrollable transcript of the conversation with a
@@ -378,7 +379,34 @@ function OrbScene(): React.ReactElement {
         fadeEndSec: 27,
       },
     );
-    return () => { prisRef.current?.stop(); prisRef.current = null; };
+    // Glowing reveal: 20 s into the arrival track (as it starts to fade), DECA
+    // blooms — a 6 s glow surge on the orb (bloom → living shimmer → settle),
+    // synced to the audio's exit so she "arrives" at the emotional peak.
+    let reveal: ReturnType<typeof setInterval> | undefined;
+    const revealAt = setTimeout(() => {
+      const h = handleRef.current;
+      if (!h) return;
+      const t0 = Date.now();
+      reveal = setInterval(() => {
+        const h2 = handleRef.current;
+        if (!h2) { if (reveal) clearInterval(reveal); return; }
+        const el = (Date.now() - t0) / 1000;
+        h2.setIgnition(1);
+        let talk: number;
+        if (el < 1.0) talk = 0.9 * (el / 1.0);                          // bloom
+        else if (el < 4.5) talk = 0.75 + 0.2 * Math.sin((el - 1.0) * 6); // shimmer
+        else talk = 0.9 * Math.max(0, 1 - (el - 4.5) / 1.5);            // settle
+        h2.setTalk(talk);
+        if (el >= 6.0) { h2.setTalk(0); if (reveal) clearInterval(reveal); }
+      }, 33);
+    }, 20000);
+
+    return () => {
+      prisRef.current?.stop();
+      prisRef.current = null;
+      clearTimeout(revealAt);
+      if (reveal) clearInterval(reveal);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -459,11 +487,11 @@ function OrbScene(): React.ReactElement {
     >
       <ViroAmbientLight color="#ffffff" intensity={300} />
 
-      {/* Passthrough OFF → 360 background image (equirectangular) instead of a
-          black void. Only mounted when passthrough is disabled. */}
-      {!passthroughOn && (
-        <Viro360Image source={require('../assets/images/GBF360_equirect.jpg')} />
-      )}
+      {/* 360 background (equirectangular). Always mounted — the renderer hides
+          backgrounds natively while passthrough is on (VROPortal background skip),
+          so toggling never unmounts/disposes the texture. Unmounting mid-session
+          raced the render thread and crashed in VROTexture::getSubstrate. */}
+      <Viro360Image source={require('../assets/images/command.png')} />
 
       {/* Account / profile panel — opens from the menu's Profile button into a
           store slot (user-driven, so no fragile first-frame insertion). */}
