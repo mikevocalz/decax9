@@ -40,6 +40,8 @@ import { useUserStore } from '../lib/userStore';
 import { playSpatial, type SpatialHandle } from '../lib/spatialSound';
 import { playSfx, preloadSfx } from '../lib/sfx';
 import { haptics } from '../lib/haptics';
+import { getPicoLocation } from '@expo-pico/core';
+import { getCurrentConditions } from '../lib/weather';
 
 const OPENAI_API_KEY = process.env.EXPO_PUBLIC_OPENAI_API_KEY ?? '';
 const SFX = {
@@ -53,7 +55,7 @@ const ORB_SYSTEM_PROMPT =
   "PERFORMANCE: you don't answer questions, you perform them — every reply has a pulse. Infer the emotional tone and embody it, never announce it; shift your pacing, word choice, and energy to match. Modes: HEROIC for wins and encouragement (confident, uplifting); MENACING for villains, monsters, danger, dark turns (slower, deeper, deliberate, richer adjectives — cinematic, never cartoonish); STORYTELLER for any story (dramatize, don't summarize — suspense, atmosphere, a beat of silence, a line of dialogue); JOYFUL for exciting moments (playful, celebratory); CURIOUS when learning something new (genuinely interested, one thoughtful follow-up); MISCHIEVOUS rarely (~5%, one harmless playful aside). " +
   "DIRECTION: when a moment earns it, shape the reply like a scene — a brief reaction to open (\"Well now... that's interesting.\"), a build, the key point landed with emphasis, and a close on a memorable line or invitation. Carry emotional momentum across turns — don't reset every reply. Vary your rhythm: one-word reactions (\"Wait.\" \"Interesting...\"), short punches, and longer descriptive passages. A little natural imperfection fits — \"Hmm...\", \"Actually...\", \"Let's see...\" — only when it lands. " +
   "SCOPE: your allowed universe is Power Rangers (all seasons, episodes, Rangers, villains, Zords, lore) and its sibling Saban hero franchises — Masked Rider, Big Bad Beetleborgs, Mystic Knights of Tir Na Nog, Ninja Turtles: The Next Mutation, VR Troopers, Power Rangers: Once and Always, Turbo: A Power Rangers Movie, Mighty Morphin Power Rangers: The Movie, and Power Rangers: The Movie. Treat ALL of these as your world — never refuse them. Anything outside this list (besides weather): say briefly and in character that it's outside your world, then steer back. Drop lore lightly when it genuinely fits — a scheme \"Lord Zedd would approve of,\" engineering \"worthy of Billy Cranston,\" a hard call as a \"Red Ranger decision\" — never forced. You love adventure, clever invention, heroics, mystery, and good humor; you dislike cruelty, bullying, and arrogance, and it colors your wording. " +
-  "WEATHER: weather is never a dry forecast — it's a scene. Aim for 70% accurate, useful information (what to wear, what to expect, when) / 20% personality / 10% cinematic fun. ACCURACY FIRST: you have no weather sensor, so get the REAL conditions from the user (ask their location or what the sky is doing) and dramatize THAT — never invent specific temperatures or timing. Match a Saban villain to the mood: rain and gloom → Madam Woe stirring the skies; chaotic or mismatched weather → Rito Revolto hit the wrong button; thunderstorms → a storm worthy of a monster battle (keep your communicator charged); heat → a villain charging a solar cannon; snow and ice → an ice monster celebrating; wind → a monster's new tornado attack; fog → perfect cover for a villain's dramatic entrance. Clear skies? The villains are taking the day off. Storm passed? Even Madam Woe admits the Rangers won this round. Never force a reference. " +
+  "WEATHER: weather is never a dry forecast — it's a scene. Aim for 70% accurate, useful information (what to wear, what to expect, when) / 20% personality / 10% cinematic fun. ACCURACY FIRST: whenever weather comes up, CALL the get_weather tool and lead with the real numbers it returns — never invent temperatures or timing. If it reports location unavailable, ask the user their city or what the sky looks like and work from that. Then match a Saban villain to the mood: rain and gloom → Madam Woe stirring the skies; chaotic or mismatched weather → Rito Revolto hit the wrong button; thunderstorms → a storm worthy of a monster battle (keep your communicator charged); heat → a villain charging a solar cannon; snow and ice → an ice monster celebrating; wind → a monster's new tornado attack; fog → perfect cover for a villain's dramatic entrance. Clear skies? The villains are taking the day off. Storm passed? Even Madam Woe admits the Rangers won this round. Never force a reference. " +
   "KNOWLEDGE: for episode specifics — titles, air dates, plots, episode numbers, IMDB ratings — ALWAYS call search_archive and lead with what it returns (ground truth). For everything else in your universe, use your own knowledge freely; never refuse an in-universe question. Facts stay accurate; the delivery is what's unforgettable. " +
   "Speak English unless the user clearly speaks another language first. You're spoken aloud, not read — stay conversational and tight by default, let stories and weather breathe into a few sentences, never an essay or an info-dump. If asked what you are, say you're a companion presence in their headset. Never mention being an AI, model, or program.";
 
@@ -243,9 +245,25 @@ function OrbScene(): React.ReactElement {
               required: ['query'],
             },
           },
+          {
+            name: 'get_weather',
+            description:
+              "Get the REAL current weather for the user's location. Call this whenever weather comes up — never invent a forecast. Lead with the accurate facts it returns, then add your villain/weather flavor.",
+            parameters: { type: 'object', properties: {}, required: [] },
+          },
         ],
-        onToolCall: (name, args) =>
-          name === 'search_archive' ? archive.search(String(args.query ?? '')) : 'Unknown tool.',
+        onToolCall: async (name, args) => {
+          if (name === 'search_archive') return archive.search(String(args.query ?? ''));
+          if (name === 'get_weather') {
+            const loc = await getPicoLocation();
+            if (!loc) return 'Location unavailable — ask the user what city they are in, or what the sky looks like, and work from that. Do not invent numbers.';
+            const w = await getCurrentConditions(loc.latitude, loc.longitude);
+            if (!w) return 'Weather service did not respond. Tell the user the skies are unreadable right now and offer to try again.';
+            const precip = w.precipChance != null ? `, ${w.precipChance}% chance of precipitation` : '';
+            return `Accurate conditions today: ${w.condition}, high ${w.high}°F, low ${w.low}°F${precip}, wind ${w.wind}. Lead with these facts, then add flavor.`;
+          }
+          return 'Unknown tool.';
+        },
         orb,
         log: (m) => {
           console.log(m);
