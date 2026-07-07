@@ -166,15 +166,20 @@ export function createOrbAgent(opts: AgentOpts) {
   let micChunks = 0;
   recorder.onAudioReady({ sampleRate: SAMPLE_RATE, bufferLength: 1200, channelCount: 1 }, (ev) => {
     if (!running || !awake || ws?.readyState !== WebSocket.OPEN) return;
+    // Half-duplex: never stream the mic while she's speaking. The PICO has no
+    // hardware echo cancellation, so her own voice bleeds into the mic; if we
+    // uplink it, server VAD hears "speech", barge-in cancels her mid-sentence,
+    // and she answers her own voice — the stutter / self-reply / cut-on-off loop.
+    // assistantSpeaking stays true until the speaker tail drains (+100ms) at
+    // response.done, so the mic reopens only once the room is actually quiet.
+    if (assistantSpeaking) return;
     const data = ev.buffer.getChannelData(0);
 
-    // Orb shimmer while the USER talks (only when she's quiet).
-    if (!assistantSpeaking) {
-      let sum = 0;
-      for (let i = 0; i < data.length; i++) sum += data[i]! * data[i]!;
-      talkEma = talkEma * 0.75 + Math.min(1, Math.sqrt(sum / data.length) * 10) * 0.25;
-      opts.orb.setTalk(talkEma);
-    }
+    // Orb shimmer while the USER talks (reached only when she's quiet — see above).
+    let sum = 0;
+    for (let i = 0; i < data.length; i++) sum += data[i]! * data[i]!;
+    talkEma = talkEma * 0.75 + Math.min(1, Math.sqrt(sum / data.length) * 10) * 0.25;
+    opts.orb.setTalk(talkEma);
 
     // Float32 → pcm16 LE → base64.
     let bin = '';
